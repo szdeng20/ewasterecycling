@@ -1,0 +1,430 @@
+
+<style>
+*{box-sizing:border-box;margin:0;padding:0;user-select:none}
+body{font-family:var(--font-sans,'Helvetica Neue',sans-serif);background:transparent}
+#root{width:100%;aspect-ratio:16/9;min-height:380px;position:relative;background:#1a2332;border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+
+#hud{display:flex;align-items:center;gap:10px;padding:6px 14px;background:#111c2a;border-bottom:1px solid #2a3a4a;flex-shrink:0}
+.hud-pill{background:#1e2f42;border:1px solid #2e4158;border-radius:20px;padding:3px 12px;font-size:11px;color:#7eb8d4;font-weight:500;white-space:nowrap}
+.hud-pill span{color:#e8f4fd;font-weight:700;margin-left:4px}
+#hud-msg{flex:1;text-align:center;font-size:11px;color:#a0c8e0;font-style:italic}
+#prog-dots{display:flex;gap:4px;align-items:center}
+.dot{width:7px;height:7px;border-radius:50%;background:#2e4a6a;transition:background 0.3s}
+.dot.done{background:#4eca8b}.dot.active{background:#7eb8d4}
+
+#main{flex:1;display:flex;overflow:hidden;position:relative}
+
+/* LEFT: worker + item source */
+#left-panel{width:22%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:8%;position:relative;border-right:1px solid #2a3a4a;background:#1a2332}
+
+/* Speech bubble ABOVE worker, fully in left panel */
+#speech{position:absolute;top:12px;left:8px;right:8px;background:#fff;border:1.5px solid #aaa;border-radius:10px;padding:6px 8px;font-size:10px;color:#222;line-height:1.4;text-align:center;z-index:40}
+#speech:after{content:'';position:absolute;bottom:-9px;left:50%;transform:translateX(-50%);border:5px solid transparent;border-top-color:#aaa}
+#speech:before{content:'';position:absolute;bottom:-6px;left:50%;transform:translateX(-50%);border:4px solid transparent;border-top-color:#fff;z-index:1}
+
+#worker-wrap{width:62%;flex-shrink:0;margin-bottom:4px}
+#worker-wrap svg{width:100%;height:auto;display:block}
+
+/* Belt item (draggable) sits below worker label */
+#belt-item{cursor:grab;display:flex;flex-direction:column;align-items:center;gap:3px;margin-top:6px;transition:transform 0.15s}
+#belt-item:active{cursor:grabbing;transform:scale(1.08)}
+.item-lbl{font-size:9px;font-weight:600;color:#e8f4fd;background:#1e2f42;padding:2px 6px;border-radius:3px;white-space:nowrap;max-width:110px;text-align:center;line-height:1.3}
+#drag-hint{font-size:9px;color:#4a6a84;margin-top:2px;text-align:center}
+
+/* RIGHT: equipment drop targets arranged in a 2x4 grid */
+#right-panel{flex:1;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(2,1fr);gap:8px;padding:10px;background:#151f2e}
+
+/* Each equipment card = drop target */
+.equip{border-radius:10px;border:2px dashed #2e4a6a;background:#1e2f42;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;cursor:pointer;transition:all 0.2s;position:relative;padding:6px 4px}
+.equip:hover,.equip.hover{border-color:#4eca8b;background:#1a3328;transform:scale(1.03)}
+.equip.correct{border-color:#4eca8b;background:#1a3328;border-style:solid}
+.equip.wrong{border-color:#e24b4a;background:#2a1010;border-style:solid;animation:shake 0.35s}
+.equip.inactive{opacity:0.3;pointer-events:none}
+.equip.done{border-color:#2e4a6a;border-style:solid;opacity:0.5;pointer-events:none}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+
+.equip-svg{flex-shrink:0}
+.equip-name{font-size:10px;font-weight:600;color:#a0c8e0;text-align:center;line-height:1.25}
+.equip-sub{font-size:8.5px;color:#4a6a84;text-align:center;line-height:1.2}
+.equip-tick{position:absolute;top:4px;right:6px;font-size:13px;color:#4eca8b;opacity:0;transition:opacity 0.3s}
+.equip.correct .equip-tick,.equip.done .equip-tick{opacity:1}
+
+/* Info bar at bottom */
+#info-bar{position:absolute;bottom:0;left:22%;right:0;background:#111c2aee;border-top:1px solid #2a3a4a;padding:5px 12px;display:flex;align-items:center;gap:8px}
+#info-cat{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;white-space:nowrap;padding:2px 7px;border-radius:3px}
+#info-text{font-size:10px;color:#7eb8d4;line-height:1.4}
+
+#toast{position:absolute;top:46px;left:50%;transform:translateX(-50%);padding:5px 16px;border-radius:16px;font-size:11px;font-weight:600;opacity:0;transition:opacity 0.25s;z-index:50;white-space:nowrap;pointer-events:none}
+#toast.ok{background:#1a3328;color:#4eca8b;border:1px solid #4eca8b}
+#toast.bad{background:#2a1010;color:#e24b4a;border:1px solid #e24b4a}
+#toast.show{opacity:1}
+
+#result-overlay{position:absolute;inset:0;background:#111c2add;display:none;flex-direction:column;align-items:center;justify-content:center;z-index:100;border-radius:12px}
+#result-overlay.show{display:flex}
+#result-box{background:#1a2e42;border:2px solid #2e5070;border-radius:14px;padding:22px 30px;text-align:center;max-width:360px}
+#result-grade{font-size:28px;font-weight:700;color:#4eca8b;margin-bottom:4px}
+#result-score{font-size:16px;color:#e8f4fd;margin-bottom:8px}
+#result-msg{font-size:12px;color:#7eb8d4;line-height:1.55;margin-bottom:14px}
+#restart-btn{background:#4eca8b;color:#0a1a12;border:none;border-radius:8px;padding:9px 26px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit}
+
+#drag-ghost{position:fixed;pointer-events:none;z-index:9999;opacity:0.9;display:none}
+</style>
+
+<h2 class="sr-only">E-waste recycling drag-and-drop — drag the item from the left panel to the correct equipment station on the right</h2>
+
+<div id="root">
+  <div id="hud">
+    <div class="hud-pill">Score <span id="score-num">0</span></div>
+    <div class="hud-pill">Lives <span id="lives-num">❤ ❤ ❤</span></div>
+    <div id="prog-dots"></div>
+    <div id="hud-msg">Drag the item to the correct equipment →</div>
+    <div class="hud-pill">Streak <span id="streak-num">0</span></div>
+  </div>
+
+  <div id="main">
+    <!-- Left: worker + draggable item -->
+    <div id="left-panel">
+      <div id="speech">What station does this item need?</div>
+      <div id="worker-wrap">
+        <svg viewBox="0 0 60 110" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="30" cy="15" r="13" fill="#f0c070"/>
+          <circle cx="25" cy="13" r="2" fill="#333"/>
+          <circle cx="35" cy="13" r="2" fill="#333"/>
+          <path d="M24 20 Q30 25 36 20" stroke="#333" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+          <rect x="15" y="27" width="30" height="34" rx="7" fill="#2a6a4a"/>
+          <text x="30" y="48" text-anchor="middle" font-size="14" fill="#4eca8b" font-family="sans-serif">♻</text>
+          <rect x="4" y="29" width="13" height="22" rx="5" fill="#2a6a4a" id="aL"/>
+          <rect x="43" y="29" width="13" height="22" rx="5" fill="#2a6a4a" id="aR"/>
+          <rect x="19" y="59" width="10" height="30" rx="4" fill="#1a1a2a"/>
+          <rect x="31" y="59" width="10" height="30" rx="4" fill="#1a1a2a"/>
+          <rect x="16" y="84" width="15" height="8" rx="3" fill="#333"/>
+          <rect x="29" y="84" width="15" height="8" rx="3" fill="#333"/>
+          <circle cx="4" cy="36" r="5" fill="#f0c070"/>
+          <circle cx="56" cy="36" r="5" fill="#f0c070"/>
+        </svg>
+      </div>
+      <div id="belt-item">
+        <svg id="item-svg" width="52" height="52" viewBox="0 0 44 44"></svg>
+        <div class="item-lbl" id="item-lbl">Loading…</div>
+      </div>
+      <div id="drag-hint">← drag to station →</div>
+    </div>
+
+    <!-- Right: 4×2 equipment grid -->
+    <div id="right-panel">
+      <div class="equip" id="eq-discharge" data-zone="discharge" onclick="clickDrop('discharge')">
+        <svg class="equip-svg" width="48" height="40" viewBox="0 0 48 40">
+          <rect x="4" y="6" width="40" height="28" rx="5" fill="#1e3a2a" stroke="#4eca8b" stroke-width="1.5"/>
+          <rect x="10" y="2" width="8" height="8" rx="2" fill="#4eca8b" opacity="0.6"/>
+          <rect x="30" y="2" width="8" height="8" rx="2" fill="#4eca8b" opacity="0.6"/>
+          <line x1="14" y1="20" x2="34" y2="20" stroke="#4eca8b" stroke-width="2"/>
+          <line x1="24" y1="12" x2="24" y2="28" stroke="#4eca8b" stroke-width="2"/>
+          <circle cx="24" cy="20" r="4" fill="none" stroke="#4eca8b" stroke-width="1.5"/>
+          <rect x="8" y="32" width="32" height="4" rx="2" fill="#4eca8b" opacity="0.3"/>
+        </svg>
+        <div class="equip-name">Discharge tank</div>
+        <div class="equip-sub">Salt solution<br>LIB energy removal</div>
+        <div class="equip-tick">✓</div>
+      </div>
+
+      <div class="equip" id="eq-overwrite" data-zone="overwrite" onclick="clickDrop('overwrite')">
+        <svg class="equip-svg" width="48" height="40" viewBox="0 0 48 40">
+          <rect x="4" y="4" width="40" height="30" rx="5" fill="#1e2a50" stroke="#4a7adc" stroke-width="1.5"/>
+          <rect x="9" y="9" width="30" height="6" rx="2" fill="#4a7adc" opacity="0.5"/>
+          <rect x="9" y="18" width="20" height="4" rx="1" fill="#4a7adc" opacity="0.35"/>
+          <rect x="9" y="25" width="14" height="4" rx="1" fill="#4a7adc" opacity="0.2"/>
+          <text x="38" y="31" text-anchor="middle" font-size="9" fill="#4a7adc" font-family="monospace" font-weight="bold">01</text>
+        </svg>
+        <div class="equip-name">Overwrite</div>
+        <div class="equip-sub">Data wipe<br>device stays reusable</div>
+        <div class="equip-tick">✓</div>
+      </div>
+
+      <div class="equip" id="eq-degauss" data-zone="degauss" onclick="clickDrop('degauss')">
+        <svg class="equip-svg" width="48" height="40" viewBox="0 0 48 40">
+          <rect x="4" y="4" width="40" height="30" rx="5" fill="#2a1e4a" stroke="#9a7adc" stroke-width="1.5"/>
+          <path d="M12 20 Q18 10 24 20 Q30 30 36 20" stroke="#9a7adc" stroke-width="2" fill="none"/>
+          <circle cx="10" cy="20" r="3" fill="#9a7adc" opacity="0.7"/>
+          <circle cx="38" cy="20" r="3" fill="#9a7adc" opacity="0.7"/>
+          <rect x="18" y="28" width="12" height="4" rx="2" fill="#9a7adc" opacity="0.4"/>
+        </svg>
+        <div class="equip-name">Degaussing</div>
+        <div class="equip-sub">EM field — HDD<br>not reusable after</div>
+        <div class="equip-tick">✓</div>
+      </div>
+
+      <div class="equip" id="eq-dismantle" data-zone="dismantle" onclick="clickDrop('dismantle')">
+        <svg class="equip-svg" width="48" height="40" viewBox="0 0 48 40">
+          <rect x="4" y="8" width="40" height="24" rx="4" fill="#2a2010" stroke="#d4900a" stroke-width="1.5"/>
+          <line x1="14" y1="8" x2="14" y2="32" stroke="#d4900a" stroke-width="1" opacity="0.5"/>
+          <line x1="24" y1="8" x2="24" y2="32" stroke="#d4900a" stroke-width="1" opacity="0.5"/>
+          <line x1="34" y1="8" x2="34" y2="32" stroke="#d4900a" stroke-width="1" opacity="0.5"/>
+          <rect x="8" y="3" width="6" height="10" rx="2" fill="#d4900a" opacity="0.7"/>
+          <rect x="18" y="3" width="6" height="10" rx="2" fill="#d4900a" opacity="0.7"/>
+          <rect x="28" y="3" width="6" height="10" rx="2" fill="#d4900a" opacity="0.7"/>
+          <rect x="38" y="3" width="6" height="10" rx="2" fill="#d4900a" opacity="0.7"/>
+        </svg>
+        <div class="equip-name">Dismantling</div>
+        <div class="equip-sub">Metal + plastic<br>separation</div>
+        <div class="equip-tick">✓</div>
+      </div>
+
+      <div class="equip" id="eq-shred" data-zone="shred" onclick="clickDrop('shred')">
+        <svg class="equip-svg" width="48" height="40" viewBox="0 0 48 40">
+          <rect x="4" y="4" width="40" height="32" rx="5" fill="#2a1010" stroke="#e24b4a" stroke-width="1.5"/>
+          <rect x="8" y="8" width="32" height="8" rx="2" fill="#e24b4a" opacity="0.3"/>
+          <line x1="12" y1="20" x2="36" y2="20" stroke="#e24b4a" stroke-width="2.5"/>
+          <line x1="16" y1="24" x2="32" y2="16" stroke="#e24b4a" stroke-width="1.5" opacity="0.7"/>
+          <line x1="16" y1="16" x2="32" y2="24" stroke="#e24b4a" stroke-width="1.5" opacity="0.7"/>
+          <rect x="10" y="28" width="28" height="4" rx="2" fill="#e24b4a" opacity="0.2"/>
+        </svg>
+        <div class="equip-name">Shredder</div>
+        <div class="equip-sub">Physical destruction<br>max-security</div>
+        <div class="equip-tick">✓</div>
+      </div>
+
+      <div class="equip" id="eq-blackmass" data-zone="blackmass" onclick="clickDrop('blackmass')">
+        <svg class="equip-svg" width="48" height="40" viewBox="0 0 48 40">
+          <rect x="4" y="4" width="40" height="32" rx="5" fill="#111" stroke="#666" stroke-width="1.5"/>
+          <ellipse cx="24" cy="22" rx="14" ry="8" fill="#1a1a1a" stroke="#888" stroke-width="1"/>
+          <ellipse cx="24" cy="18" rx="12" ry="6" fill="#222" stroke="#666" stroke-width="0.75"/>
+          <text x="24" y="21" text-anchor="middle" font-size="7" fill="#aaa" font-family="monospace">Co Li Ni Mn</text>
+        </svg>
+        <div class="equip-name">Black mass</div>
+        <div class="equip-sub">Co, Li, Ni, Mn<br>downstream recovery</div>
+        <div class="equip-tick">✓</div>
+      </div>
+
+      <div class="equip" id="eq-localrecycle" data-zone="localrecycle" onclick="clickDrop('localrecycle')">
+        <svg class="equip-svg" width="48" height="40" viewBox="0 0 48 40">
+          <rect x="4" y="4" width="18" height="32" rx="4" fill="#102a1a" stroke="#4eca8b" stroke-width="1.5"/>
+          <rect x="26" y="4" width="18" height="32" rx="4" fill="#1a2a10" stroke="#97c459" stroke-width="1.5"/>
+          <text x="13" y="24" text-anchor="middle" font-size="10" fill="#4eca8b" font-family="monospace" font-weight="bold">Cu</text>
+          <text x="35" y="24" text-anchor="middle" font-size="10" fill="#97c459" font-family="monospace" font-weight="bold">Al</text>
+        </svg>
+        <div class="equip-name">Local recycler</div>
+        <div class="equip-sub">Cu, Al, metals<br>short-loop routing</div>
+        <div class="equip-tick">✓</div>
+      </div>
+
+      <div class="equip" id="eq-lca" data-zone="lca" onclick="clickDrop('lca')">
+        <svg class="equip-svg" width="48" height="40" viewBox="0 0 48 40">
+          <rect x="4" y="4" width="40" height="32" rx="5" fill="#0a1e3a" stroke="#378add" stroke-width="1.5"/>
+          <circle cx="24" cy="20" r="12" fill="none" stroke="#378add" stroke-width="1.2"/>
+          <path d="M24 8 L27 16 L24 20 L21 16 Z" fill="#378add" opacity="0.7"/>
+          <path d="M36 20 L28 23 L24 20 L28 17 Z" fill="#4eca8b" opacity="0.7"/>
+          <path d="M24 32 L21 24 L24 20 L27 24 Z" fill="#d4900a" opacity="0.7"/>
+          <path d="M12 20 L20 17 L24 20 L20 23 Z" fill="#e24b4a" opacity="0.7"/>
+        </svg>
+        <div class="equip-name">LCA assessment</div>
+        <div class="equip-sub">Cradle-to-cradle<br>lifecycle audit</div>
+        <div class="equip-tick">✓</div>
+      </div>
+    </div>
+
+    <!-- Info bar overlaid at bottom of right panel -->
+    <div id="info-bar">
+      <div id="info-cat" style="background:#1e3a2a;color:#4eca8b">TIP</div>
+      <div id="info-text">Each item has exactly one correct station. Read the equipment descriptions carefully!</div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+</div>
+
+<div id="result-overlay">
+  <div id="result-box">
+    <div id="result-grade"></div>
+    <div id="result-score"></div>
+    <div id="result-msg"></div>
+    <button id="restart-btn" onclick="restart()">Play again ↺</button>
+  </div>
+</div>
+
+<div id="drag-ghost">
+  <svg id="ghost-svg" width="52" height="52" viewBox="0 0 44 44"></svg>
+</div>
+
+<script>
+const ITEMS=[
+  {id:'lib',label:'Li-ion battery pack',zone:'discharge',cat:'DISCHARGE',catCol:'#4eca8b',catBg:'#1e3a2a',
+   info:'LIBs carry residual energy — fire and explosion risk during shredding. Salt-solution electrochemical discharge must happen first.',points:120,
+   draw:s=>{s.innerHTML='<rect x="4" y="10" width="36" height="24" rx="4" fill="#1e3a2a" stroke="#4eca8b" stroke-width="2"/><rect x="39" y="17" width="5" height="10" rx="2" fill="#4eca8b"/><line x1="10" y1="22" x2="34" y2="22" stroke="#4eca8b" stroke-width="2"/><line x1="22" y1="14" x2="22" y2="30" stroke="#4eca8b" stroke-width="2"/>'}},
+  {id:'phone',label:'Refurbishable smartphone',zone:'overwrite',cat:'DATA SANITISATION',catCol:'#4a7adc',catBg:'#1e2a50',
+   info:'User data present, but device is reusable. Overwriting rewrites 1s and 0s across all sectors — device stays fully functional after.',points:100,
+   draw:s=>{s.innerHTML='<rect x="12" y="3" width="20" height="38" rx="4" fill="#1e2a50" stroke="#4a7adc" stroke-width="1.5"/><rect x="15" y="8" width="14" height="24" rx="2" fill="#4a7adc" opacity="0.4"/><circle cx="22" cy="37" r="2" fill="#4a7adc"/>'}},
+  {id:'hdd',label:'Classified HDD',zone:'degauss',cat:'DATA SANITISATION',catCol:'#9a7adc',catBg:'#2a1e4a',
+   info:'Sensitive magnetic hard drive — degaussing applies a strong electromagnetic field, wiping all data. Device is non-reusable after.',points:130,
+   draw:s=>{s.innerHTML='<rect x="5" y="10" width="34" height="24" rx="3" fill="#2a1e4a" stroke="#9a7adc" stroke-width="1.5"/><circle cx="22" cy="22" r="8" fill="none" stroke="#9a7adc" stroke-width="1.5"/><circle cx="22" cy="22" r="2" fill="#9a7adc"/><rect x="31" y="18" width="5" height="8" rx="1" fill="#9a7adc" opacity="0.5"/>'}},
+  {id:'printer',label:'Printer (no storage)',zone:'dismantle',cat:'METAL RECOVERY',catCol:'#d4900a',catBg:'#2a2010',
+   info:'No storage media present. Goes straight to dismantling — steel frames, copper wiring, and aluminium heat sinks separated for recycling.',points:100,
+   draw:s=>{s.innerHTML='<rect x="4" y="12" width="36" height="20" rx="3" fill="#2a2010" stroke="#d4900a" stroke-width="1.5"/><rect x="9" y="7" width="26" height="7" rx="2" fill="#d4900a" opacity="0.5"/><rect x="14" y="30" width="16" height="7" rx="1" fill="#d4900a" opacity="0.4"/>'}},
+  {id:'ssd',label:'Gov server SSD',zone:'shred',cat:'DATA SANITISATION',catCol:'#e24b4a',catBg:'#2a1010',
+   info:'Maximum-security requirement — physical destruction. Crushing, cutting and shredding guarantee zero data recovery.',points:150,
+   draw:s=>{s.innerHTML='<rect x="4" y="8" width="36" height="28" rx="3" fill="#2a1010" stroke="#e24b4a" stroke-width="1.5"/><rect x="8" y="13" width="20" height="4" rx="1" fill="#e24b4a" opacity="0.5"/><rect x="8" y="20" width="20" height="4" rx="1" fill="#e24b4a" opacity="0.3"/><rect x="8" y="27" width="12" height="3" rx="1" fill="#e24b4a" opacity="0.2"/><circle cx="32" cy="22" r="5" fill="none" stroke="#e24b4a" stroke-width="1.2"/>'}},
+  {id:'blackmass',label:'Separated black mass',zone:'blackmass',cat:'BLACK MASS',catCol:'#aaa',catBg:'#1a1a1a',
+   info:'Cathode slurry (Co, Li, Ni, Mn) separated from processed LIBs — sent to specialist hydrometallurgical downstream processors.',points:150,
+   draw:s=>{s.innerHTML='<ellipse cx="22" cy="28" rx="17" ry="10" fill="#111" stroke="#555" stroke-width="1.5"/><ellipse cx="22" cy="23" rx="15" ry="8" fill="#1a1a1a" stroke="#777" stroke-width="1"/><text x="22" y="26" text-anchor="middle" font-size="8" fill="#aaa" font-family="monospace">Co Li Ni Mn</text>'}},
+  {id:'copper',label:'Cu / Al fraction',zone:'localrecycle',cat:'METAL RECOVERY',catCol:'#4eca8b',catBg:'#102a1a',
+   info:'Copper and aluminium recovered from LIB casings — routed to local Singapore recyclers, keeping transport emissions low.',points:110,
+   draw:s=>{s.innerHTML='<rect x="5" y="8" width="14" height="28" rx="3" fill="#102a1a" stroke="#4eca8b" stroke-width="1.5"/><rect x="25" y="8" width="14" height="28" rx="3" fill="#1a2a10" stroke="#97c459" stroke-width="1.5"/><text x="12" y="26" text-anchor="middle" font-size="10" fill="#4eca8b" font-family="monospace" font-weight="bold">Cu</text><text x="32" y="26" text-anchor="middle" font-size="10" fill="#97c459" font-family="monospace" font-weight="bold">Al</text>'}},
+  {id:'lifecycle',label:'Device lifecycle data',zone:'lca',cat:'LCA',catCol:'#378add',catBg:'#0a1e3a',
+   info:'Full cradle-to-cradle audit — LCA covers raw extraction, manufacture (70–80% of carbon), use phase, and end-of-life treatment.',points:140,
+   draw:s=>{s.innerHTML='<circle cx="22" cy="22" r="18" fill="#0a1e3a" stroke="#378add" stroke-width="1.5"/><path d="M22 6 L26 15 L22 22 L18 15 Z" fill="#378add" opacity="0.8"/><path d="M38 22 L29 26 L22 22 L29 18 Z" fill="#4eca8b" opacity="0.8"/><path d="M22 38 L18 29 L22 22 L26 29 Z" fill="#d4900a" opacity="0.8"/><path d="M6 22 L15 18 L22 22 L15 26 Z" fill="#e24b4a" opacity="0.8"/>'}},
+];
+
+let idx=0,score=0,lives=3,streak=0;
+
+function buildDots(){
+  const c=document.getElementById('prog-dots');
+  c.innerHTML='';
+  ITEMS.forEach((_,i)=>{
+    const d=document.createElement('div');
+    d.className='dot'+(i===0?' active':'');
+    d.id='dot'+i;
+    c.appendChild(d);
+  });
+}
+
+function setDot(i,cls){const d=document.getElementById('dot'+i);if(d)d.className='dot '+cls;}
+
+function showItem(){
+  if(idx>=ITEMS.length){endGame();return;}
+  const it=ITEMS[idx];
+  it.draw(document.getElementById('item-svg'));
+  document.getElementById('ghost-svg').innerHTML=document.getElementById('item-svg').innerHTML;
+  document.getElementById('item-lbl').textContent=it.label;
+  document.getElementById('info-cat').textContent=it.cat;
+  document.getElementById('info-cat').style.color=it.catCol;
+  document.getElementById('info-cat').style.background=it.catBg;
+  document.getElementById('info-text').textContent=it.info;
+  document.getElementById('speech').textContent='Where does this go?';
+  setDot(idx,'active');
+  updateHUD();
+  document.querySelectorAll('.equip').forEach(e=>e.classList.remove('hover'));
+}
+
+function updateHUD(){
+  document.getElementById('score-num').textContent=score;
+  document.getElementById('streak-num').textContent=streak+(streak>=3?'🔥':'');
+  document.getElementById('lives-num').textContent=['','❤','❤ ❤','❤ ❤ ❤'][Math.max(0,lives)];
+}
+
+function showToast(msg,type){
+  const t=document.getElementById('toast');
+  t.textContent=msg;t.className='show '+type;
+  clearTimeout(t._t);t._t=setTimeout(()=>t.className='',1800);
+}
+
+function animateWorker(ok){
+  const w=document.getElementById('worker-wrap');
+  w.style.transform=ok?'translateY(-8px) scale(1.08)':'translateX(-5px)';
+  setTimeout(()=>{
+    if(!ok){w.style.transform='translateX(5px)';setTimeout(()=>w.style.transform='',150);}
+    else w.style.transform='';
+  },ok?350:150);
+}
+
+function tryDrop(zone){
+  const it=ITEMS[idx];
+  const el=document.getElementById('eq-'+zone);
+  if(!el||el.classList.contains('done'))return;
+  if(zone===it.zone){
+    el.className='equip correct';
+    const bonus=streak>=2?Math.round(it.points*0.25):0;
+    score+=it.points+bonus;streak++;
+    showToast('Correct! +'+it.points+(bonus?' +'+bonus+' streak!':''),'ok');
+    document.getElementById('speech').textContent=streak>=3?'On fire! Keep it up!':'Nice route!';
+    animateWorker(true);
+    setDot(idx,'done');
+    setTimeout(()=>{
+      el.className='equip done';
+      idx++;showItem();
+    },1100);
+  } else {
+    el.className='equip wrong';
+    lives=Math.max(0,lives-1);streak=0;
+    showToast('Wrong station — try again!','bad');
+    document.getElementById('speech').textContent='Not quite! Check the station descriptions.';
+    animateWorker(false);
+    setTimeout(()=>{el.className='equip idle';},600);
+    if(lives<=0)setTimeout(endGame,700);
+  }
+  updateHUD();
+}
+
+function clickDrop(zone){tryDrop(zone);}
+
+function endGame(){
+  const total=ITEMS.reduce((a,i)=>a+i.points,0)+200;
+  const pct=Math.round((score/total)*100);
+  let grade,msg;
+  if(pct>=85){grade='Master Recycler ★';msg='Perfect routing across all stations — discharge safety, data sanitisation tiers, black mass and LCA. Virogreen would hire you today!';}
+  else if(pct>=60){grade='Senior Technician';msg='Good work! Review when to overwrite vs degauss vs shred, and the difference between black mass and Cu/Al routing.';}
+  else{grade='Apprentice Recycler';msg='Keep at it! Key rules: always discharge LIBs first; overwriting keeps devices reusable; degaussing and shredding are for sensitive/high-security destruction.';}
+  document.getElementById('result-grade').textContent=grade;
+  document.getElementById('result-score').textContent=score+' pts ('+pct+'%)';
+  document.getElementById('result-msg').textContent=msg;
+  document.getElementById('result-overlay').className='show';
+}
+
+function restart(){
+  idx=0;score=0;lives=3;streak=0;
+  document.getElementById('result-overlay').className='';
+  document.querySelectorAll('.equip').forEach(e=>e.className='equip idle');
+  buildDots();showItem();
+}
+
+/* Drag */
+const beltItem=document.getElementById('belt-item');
+const ghost=document.getElementById('drag-ghost');
+
+function startDrag(e){
+  e.preventDefault();
+  const cl=e.touches?e.touches[0]:e;
+  ghost.style.display='block';
+  ghost.style.left=(cl.clientX-26)+'px';
+  ghost.style.top=(cl.clientY-26)+'px';
+  beltItem.style.opacity='0.3';
+  document.addEventListener('mousemove',moveDrag);
+  document.addEventListener('mouseup',endDrag);
+  document.addEventListener('touchmove',moveDrag,{passive:false});
+  document.addEventListener('touchend',endDrag);
+}
+
+function moveDrag(e){
+  e.preventDefault();
+  const cl=e.touches?e.touches[0]:e;
+  ghost.style.left=(cl.clientX-26)+'px';
+  ghost.style.top=(cl.clientY-26)+'px';
+  document.querySelectorAll('.equip:not(.done)').forEach(z=>{
+    const r=z.getBoundingClientRect();
+    const over=cl.clientX>=r.left&&cl.clientX<=r.right&&cl.clientY>=r.top&&cl.clientY<=r.bottom;
+    z.classList.toggle('hover',over);
+  });
+}
+
+function endDrag(e){
+  ghost.style.display='none';
+  beltItem.style.opacity='1';
+  document.removeEventListener('mousemove',moveDrag);
+  document.removeEventListener('mouseup',endDrag);
+  document.removeEventListener('touchmove',moveDrag);
+  document.removeEventListener('touchend',endDrag);
+  const cl=e.changedTouches?e.changedTouches[0]:e;
+  let hit=false;
+  document.querySelectorAll('.equip:not(.done)').forEach(z=>{
+    z.classList.remove('hover');
+    const r=z.getBoundingClientRect();
+    if(!hit&&cl.clientX>=r.left&&cl.clientX<=r.right&&cl.clientY>=r.top&&cl.clientY<=r.bottom){
+      tryDrop(z.dataset.zone);hit=true;
+    }
+  });
+  if(!hit)showToast('Drop onto a station!','bad');
+}
+
+beltItem.addEventListener('mousedown',startDrag);
+beltItem.addEventListener('touchstart',startDrag,{passive:false});
+
+buildDots();showItem();
+</script>
